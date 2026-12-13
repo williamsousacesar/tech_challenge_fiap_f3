@@ -1,0 +1,51 @@
+# Configuração comum a todos os perfis.
+# Perfis:
+#   local  (padrão) -> roda na máquina, com a infraestrutura do docker compose em localhost
+#   docker          -> roda dentro do compose, falando com os containers pelo nome (Etapa 11)
+
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: agendamento-service
+  profiles:
+    default: local
+
+  datasource:
+    username: ${DB_USERNAME:hospital}
+    password: ${DB_PASSWORD:hospital}
+
+  jpa:
+    open-in-view: false          # evita consultas ao banco fora da camada de serviço
+    hibernate:
+      ddl-auto: validate         # quem cria e altera as tabelas é o Flyway; o Hibernate só confere
+
+  flyway:
+    # Banco único hospital_db: cada serviço tem a própria tabela de controle de migrations.
+    table: flyway_agendamento
+    # O schema pode já ter tabelas de outros serviços; a baseline (versão 0) permite migrar mesmo assim.
+    baseline-on-migrate: true
+    baseline-version: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/hospital_db}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: docker
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://postgres:5432/hospital_db}

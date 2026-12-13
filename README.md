@@ -55,3 +55,34 @@ tech_challenge_fiap_f3/
 # Windows (PowerShell / CMD)
 .\mvnw.cmd validate
 ```
+
+## Execução local
+
+1. Suba a infraestrutura (PostgreSQL, RabbitMQ e MailHog):
+
+   ```bash
+   docker compose up -d
+   ```
+
+2. Rode o serviço de agendamento (perfil `local`, porta 8081):
+
+   ```bash
+   ./mvnw spring-boot:run -pl agendamento-service      # Windows: .\mvnw.cmd spring-boot:run -pl agendamento-service
+   ```
+
+3. Confira a saúde do serviço em `http://localhost:8081/actuator/health` (deve responder `{"status":"UP"}`).
+
+Na primeira execução, o Flyway cria as tabelas e os usuários iniciais no banco `hospital_db`.
+
+## Usuários de seed
+
+Usuários criados automaticamente para desenvolvimento e testes. O login é o e-mail. As senhas ficam no banco apenas como hash BCrypt.
+
+| Perfil | Nome | E-mail (login) | Senha |
+|---|---|---|---|
+| MEDICO | Dra. Carla Mendes | `medico@hospital.com` | `medico123` |
+| ENFERMEIRO | Enf. Bruno Lima | `enfermeiro@hospital.com` | `enfermeiro123` |
+| PACIENTE | Ana Souza | `ana.paciente@hospital.com` | `paciente123` |
+| PACIENTE | João Pereira | `joao.paciente@hospital.com` | `paciente123` |
+
+> Senhas apenas para ambiente de desenvolvimento.
