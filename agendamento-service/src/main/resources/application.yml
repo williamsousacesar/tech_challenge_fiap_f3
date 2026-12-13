@@ -34,6 +34,15 @@ management:
       exposure:
         include: health,info
 
+# Token JWT emitido no login (assinado com RS256).
+# As chaves em classpath:keys/ são só de desenvolvimento; fora dele, aponte para arquivos externos,
+# por exemplo JWT_PRIVATE_KEY=file:/run/secrets/jwt-private.pem
+jwt:
+  issuer: ${JWT_ISSUER:agendamento-service}
+  expiration: ${JWT_EXPIRATION:1h}
+  private-key: ${JWT_PRIVATE_KEY:classpath:keys/jwt-private.pem}
+  public-key: ${JWT_PUBLIC_KEY:classpath:keys/jwt-public.pem}
+
 ---
 spring:
   config:
