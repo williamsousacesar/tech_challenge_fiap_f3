@@ -1,0 +1,88 @@
+# Infraestrutura local do Tech Challenge (Fase 3).
+# Sobe o PostgreSQL (banco hospital_db), o RabbitMQ com o painel de gerenciamento e o MailHog.
+#
+# Uso:
+#   cp .env.example .env      (opcional: sem o .env valem os valores padrão abaixo)
+#   docker compose up -d
+#   docker compose ps         (todos devem ficar "healthy")
+#   docker compose down       (para; acrescente -v para apagar também os dados)
+
+name: tech-challenge-f3
+
+services:
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: hospital-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-hospital_db}
+      POSTGRES_USER: ${POSTGRES_USER:-hospital}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hospital}
+      TZ: America/Sao_Paulo
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - hospital-net
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    container_name: hospital-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-hospital}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-hospital}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"              # AMQP: usado pelos serviços
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672" # painel web de gerenciamento
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - hospital-net
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: hospital-mailhog
+    restart: unless-stopped
+    environment:
+      MH_STORAGE: maildir              # guarda os e-mails em disco (o padrão é só em memória)
+      MH_MAILDIR_PATH: /home/mailhog/maildir
+    ports:
+      - "${MAILHOG_SMTP_PORT:-1025}:1025" # SMTP fake: os serviços enviam e-mail para cá
+      - "${MAILHOG_UI_PORT:-8025}:8025"   # painel web com as mensagens recebidas
+    volumes:
+      - mailhog-data:/home/mailhog
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8025 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - hospital-net
+
+volumes:
+  postgres-data:
+    name: hospital-postgres-data
+  rabbitmq-data:
+    name: hospital-rabbitmq-data
+  mailhog-data:
+    name: hospital-mailhog-data
+
+networks:
+  hospital-net:
+    name: hospital-net
