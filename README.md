@@ -86,3 +86,39 @@ Usuários criados automaticamente para desenvolvimento e testes. O login é o e-
 | PACIENTE | João Pereira | `joao.paciente@hospital.com` | `paciente123` |
 
 > Senhas apenas para ambiente de desenvolvimento.
+
+## Autenticação
+
+O login usa **HTTP Basic** e devolve um **JWT**, que é usado em todas as demais rotas.
+
+1. Login com e-mail e senha:
+
+   ```bash
+   curl -u medico@hospital.com:medico123 -X POST http://localhost:8081/auth/login
+   ```
+
+   Resposta:
+
+   ```json
+   { "accessToken": "eyJhbGciOiJSUzI1NiJ9...", "tokenType": "Bearer", "expiresIn": 3600 }
+   ```
+
+2. Demais requisições, com o token no header:
+
+   ```bash
+   curl -H "Authorization: Bearer <accessToken>" http://localhost:8081/...
+   ```
+
+O token é assinado com **RS256** e traz os claims `iss`, `sub` (e-mail), `usuarioId`, `roles`, `iat` e `exp`. Os erros de autenticação (401) e de permissão (403) seguem o formato ProblemDetail (`application/problem+json`).
+
+### Chaves RSA
+
+O `agendamento-service` assina o token com a chave privada; os demais serviços só validam com a chave pública.
+As chaves em `agendamento-service/src/main/resources/keys/` são **apenas de desenvolvimento**. Para gerar um par novo:
+
+```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-private.pem
+openssl rsa -in jwt-private.pem -pubout -out jwt-public.pem
+```
+
+Para usar chaves externas, defina as variáveis `JWT_PRIVATE_KEY` e `JWT_PUBLIC_KEY` (por exemplo, `file:/caminho/jwt-private.pem`).
