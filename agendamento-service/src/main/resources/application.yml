@@ -41,7 +41,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,circuitbreakers,retries
+        include: health,info,circuitbreakers,retries,ratelimiters
 
 # Token JWT emitido no login (assinado com RS256).
 # As chaves em classpath:keys/ são só de desenvolvimento; fora dele, aponte para arquivos externos,
@@ -83,6 +83,12 @@ resilience4j:
         permitted-number-of-calls-in-half-open-state: 1
         record-exceptions:
           - br.com.fiap.techchallenge.agendamento.messaging.PublicacaoEventoException
+  ratelimiter:
+    instances:
+      login:
+        limit-for-period: ${LOGIN_LIMITE_POR_SEGUNDO:10}  # tentativas de login permitidas...
+        limit-refresh-period: 1s                         # ...a cada segundo
+        timeout-duration: 0s                             # acima do limite, recusa na hora (429)
 
 ---
 spring:

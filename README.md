@@ -158,6 +158,7 @@ O agendamento usa o Resilience4j para continuar funcionando mesmo com o RabbitMQ
 | Circuit breaker `rabbitmq` | Publicação de eventos | Abre com 50% de falhas (janela de 5 chamadas, mínimo 3) e fica aberto por 20 s |
 | Fallback | Publicação de eventos | Grava o evento na tabela `evento_pendente` |
 | Reenvio agendado | Job `ReenvioEventosJob` | A cada 10 s (`EVENTOS_REENVIO_INTERVALO`), lotes de 50 |
+| Rate limiter `login` | `POST /auth/login` | 10 tentativas por segundo (`LOGIN_LIMITE_POR_SEGUNDO`); acima disso, `429` com `Retry-After` |
 
 Fluxo quando o broker cai:
 
@@ -166,7 +167,7 @@ Fluxo quando o broker cai:
 3. O circuito abre e as próximas publicações vão direto para a tabela, sem esperar timeout.
 4. Quando o RabbitMQ volta, o job reenvia os pendentes em ordem de criação e apaga cada um após a confirmação do broker.
 
-O estado dos circuitos e retries fica em `/actuator/circuitbreakers` e `/actuator/retries` (exigem token JWT).
+O estado dos circuitos, retries e rate limiters fica em `/actuator/circuitbreakers`, `/actuator/retries` e `/actuator/ratelimiters` (exigem token JWT).
 
 ### Como testar
 

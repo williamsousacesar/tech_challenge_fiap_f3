@@ -11,7 +11,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import io.github.resilience4j.springboot3.ratelimiter.autoconfigure.RateLimiterAutoConfiguration;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -42,7 +44,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>{@code @WebMvcTest} sobe só a camada web e a segurança, sem banco:
  * o {@link UsuarioRepository} é substituído por um mock.
  */
-@WebMvcTest(AuthController.class)
+@WebMvcTest(controllers = AuthController.class,
+        // limite alto: aqui o foco é o login, não o rate limiter (que tem teste próprio)
+        properties = "resilience4j.ratelimiter.instances.login.limit-for-period=1000")
+@ImportAutoConfiguration(RateLimiterAutoConfiguration.class)
 @Import({SecurityConfig.class, JwtService.class, UsuarioDetailsService.class})
 class AuthControllerTest {
 
