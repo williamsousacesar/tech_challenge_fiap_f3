@@ -5,7 +5,10 @@ import br.com.fiap.techchallenge.agendamento.dto.ConsultaResponse;
 import br.com.fiap.techchallenge.agendamento.dto.ProntuarioRequest;
 import br.com.fiap.techchallenge.agendamento.model.StatusConsulta;
 import br.com.fiap.techchallenge.agendamento.repository.ConsultaRepository;
+import br.com.fiap.techchallenge.agendamento.repository.EventoPendenteRepository;
 import br.com.fiap.techchallenge.agendamento.service.ConsultaService;
+import br.com.fiap.techchallenge.agendamento.service.EventoPendenteService;
+import br.com.fiap.techchallenge.agendamento.service.ReenvioEventosJob;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -27,8 +30,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Uma fila de teste é ligada à exchange com o padrão {@code consulta.#} (recebe todos os eventos),
  * como faríamos pelo painel do RabbitMQ.
  */
-@SpringBootTest
+@SpringBootTest(properties = "agendamento.jobs.enabled=false") // o teste chama o job de reenvio quando quer
 @Testcontainers
 class ConsultaEventIntegrationTest {
 
@@ -75,6 +80,15 @@ class ConsultaEventIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private EventoPendenteService eventoPendenteService;
+
+    @Autowired
+    private EventoPendenteRepository eventoPendenteRepository;
+
+    @Autowired
+    private ReenvioEventosJob reenvioEventosJob;
 
     @BeforeEach
     void criarFilaDeTeste() {
@@ -139,6 +153,26 @@ class ConsultaEventIntegrationTest {
 
         assertThat(consultaRepository.count()).isEqualTo(antes);
         assertThat(rabbitTemplate.receive(FILA_TESTE, 2_000)).as("nenhuma mensagem").isNull();
+    }
+
+    @Test
+    @DisplayName("O job reenvia o evento pendente quando o broker está no ar e apaga o pendente")
+    void jobReenviaPendente() {
+        ConsultaResponse consulta = consultaService.criar(novaConsulta());
+        receber("consulta.criada"); // descarta o evento da criação
+
+        // Simula um evento que ficou guardado enquanto o broker estava fora.
+        ConsultaEvent guardado = new ConsultaEvent(UUID.randomUUID(), TipoEventoConsulta.CANCELADA,
+                consulta.id(), 1L, 3L, "Ana Souza", "ana.paciente@hospital.com", 1L, "Dra. Carla Mendes",
+                consulta.dataHora(), StatusConsulta.CANCELADA, null, Instant.now());
+        eventoPendenteService.guardar(guardado, "broker fora");
+        assertThat(eventoPendenteRepository.count()).isEqualTo(1);
+
+        reenvioEventosJob.reenviarPendentes();
+
+        ConsultaEvent reenviado = receber("consulta.cancelada");
+        assertThat(reenviado.eventId()).as("mesmo eventId do evento original").isEqualTo(guardado.eventId());
+        assertThat(eventoPendenteRepository.count()).isZero();
     }
 
     private ConsultaEvent receber(String routingKeyEsperada) {

@@ -28,10 +28,12 @@ public class ConsultaEventListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void aoConfirmarTransacao(ConsultaEvent evento) {
         try {
+            // Se o broker falhar, o próprio publisher guarda o evento como pendente.
             publisher.publicar(evento);
-        } catch (PublicacaoEventoException e) {
-            // A consulta já está gravada; a falha no envio não deve virar erro para quem chamou a API.
-            log.error("Evento não publicado: tipo={}, consultaId={}, eventId={}",
+        } catch (RuntimeException e) {
+            // Só chega aqui se nem o envio nem a gravação do pendente funcionaram (ex.: banco também fora).
+            // A consulta já está gravada; a falha não deve virar erro para quem chamou a API.
+            log.error("Evento perdido: tipo={}, consultaId={}, eventId={}",
                     evento.tipo(), evento.consultaId(), evento.eventId(), e);
         }
     }
