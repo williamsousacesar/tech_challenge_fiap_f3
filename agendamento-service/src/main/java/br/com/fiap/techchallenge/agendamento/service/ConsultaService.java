@@ -12,17 +12,21 @@ import br.com.fiap.techchallenge.agendamento.model.StatusConsulta;
 import br.com.fiap.techchallenge.agendamento.model.Usuario;
 import br.com.fiap.techchallenge.agendamento.repository.ConsultaRepository;
 import br.com.fiap.techchallenge.agendamento.repository.UsuarioRepository;
+import br.com.fiap.techchallenge.agendamento.security.UsuarioLogado;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Regras de negócio das consultas.
  *
- * <p>Aqui ficam as regras que dependem dos dados: não se edita consulta cancelada,
- * o médico não pode ter dois horários iguais etc.
+ * <p>Quem pode chamar cada operação (perfil) é decidido no controller, com {@code @PreAuthorize}.
+ * Aqui ficam as regras que dependem dos dados: o paciente só enxerga as próprias consultas,
+ * não se edita consulta cancelada, o médico não pode ter dois horários iguais etc.
  */
 @Service
 public class ConsultaService {
@@ -81,14 +85,22 @@ public class ConsultaService {
         return ConsultaResponse.de(consultaRepository.saveAndFlush(consulta));
     }
 
+    /** Médico e enfermeiro veem todas as consultas; o paciente, só as dele. */
     @Transactional(readOnly = true)
-    public List<ConsultaResponse> listar() {
-        return consultaRepository.findAllByOrderByDataHoraDesc().stream().map(ConsultaResponse::de).toList();
+    public List<ConsultaResponse> listar(UsuarioLogado usuario) {
+        List<Consulta> consultas = usuario.isPaciente()
+                ? consultaRepository.findByPacienteIdOrderByDataHoraDesc(usuario.id())
+                : consultaRepository.findAllByOrderByDataHoraDesc();
+        return consultas.stream().map(ConsultaResponse::de).toList();
     }
 
     @Transactional(readOnly = true)
-    public ConsultaResponse buscar(Long id) {
-        return ConsultaResponse.de(buscarConsulta(id));
+    public ConsultaResponse buscar(Long id, UsuarioLogado usuario) {
+        Consulta consulta = buscarConsulta(id);
+        if (usuario.isPaciente() && !Objects.equals(consulta.getPaciente().getId(), usuario.id())) {
+            throw new AccessDeniedException("Paciente tentando acessar consulta de outro paciente");
+        }
+        return ConsultaResponse.de(consulta);
     }
 
     private Consulta buscarConsulta(Long id) {
