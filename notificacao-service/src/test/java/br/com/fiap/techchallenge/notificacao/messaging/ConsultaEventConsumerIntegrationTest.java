@@ -55,7 +55,7 @@ import static org.mockito.Mockito.verify;
  * <p>As mensagens são publicadas como o agendamento-service publica: JSON com o cabeçalho
  * {@code __TypeId__} apontando para a classe do agendamento.
  */
-@SpringBootTest
+@SpringBootTest(properties = "notificacao.jobs.enabled=false") // o job de lembretes não interfere nos e-mails contados
 @Testcontainers
 class ConsultaEventConsumerIntegrationTest {
 
