@@ -51,6 +51,17 @@
             <artifactId>spring-boot-starter-amqp</artifactId>
         </dependency>
 
+        <!-- Resiliência: Retry, Circuit Breaker e Rate Limiter (versão definida no pom pai) -->
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-spring-boot3</artifactId>
+        </dependency>
+        <!-- AOP: faz as anotações @Retry e @CircuitBreaker funcionarem -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+
         <!-- Documentação OpenAPI e Swagger UI (versão definida no pom pai) -->
         <dependency>
             <groupId>org.springdoc</groupId>

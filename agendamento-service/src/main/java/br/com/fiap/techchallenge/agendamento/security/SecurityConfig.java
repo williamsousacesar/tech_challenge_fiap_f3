@@ -2,6 +2,7 @@ package br.com.fiap.techchallenge.agendamento.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.JWKSet;
+import io.github.resilience4j.ratelimiter.RateLimiterRegistry;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import jakarta.servlet.DispatcherType;
@@ -26,6 +27,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -61,13 +63,16 @@ public class SecurityConfig {
             "/v3/api-docs/**"
     };
 
-    /** Cadeia 1: somente o login, com HTTP Basic. */
+    /** Cadeia 1: somente o login, com HTTP Basic e limite de tentativas por segundo. */
     @Bean
     @Order(1)
-    SecurityFilterChain loginFilterChain(HttpSecurity http, ObjectMapper objectMapper) throws Exception {
+    SecurityFilterChain loginFilterChain(HttpSecurity http, ObjectMapper objectMapper,
+                                         RateLimiterRegistry rateLimiters) throws Exception {
         var problemHandler = new ProblemDetailSecurityHandler("Basic realm=\"agendamento-service\"", objectMapper);
+        var limiteDeLogin = new LoginRateLimitFilter(rateLimiters.rateLimiter("login"), objectMapper);
         return http
                 .securityMatcher("/auth/login")
+                .addFilterBefore(limiteDeLogin, BasicAuthenticationFilter.class)
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
