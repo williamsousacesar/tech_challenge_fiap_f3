@@ -207,6 +207,19 @@ $env:LEMBRETES_CRON="*/30 * * * * *"; .\mvnw.cmd spring-boot:run -pl notificacao
 3. Espere mais 30 s: nenhum novo lembrete é enviado para essa consulta.
 4. Crie outra consulta para daqui a 3 horas e cancele-a: o lembrete fica `CANCELADO` e não é enviado.
 
+### Minhas notificações (API)
+
+`GET http://localhost:8082/notificacoes/minhas` lista as notificações (avisos e lembretes) do usuário autenticado, da mais recente para a mais antiga.
+
+- O notificacao-service é um **Resource Server**: não faz login. Ele aceita o mesmo token JWT emitido por `POST /auth/login` no agendamento e confere a assinatura com a chave pública (`JWT_PUBLIC_KEY`, padrão `classpath:keys/jwt-public.pem`).
+- O usuário vem do próprio token (claim `usuarioId`), então ninguém consegue ver as notificações de outra pessoa.
+- Sem token, ou com um token inválido ou expirado, a resposta é `401` no formato ProblemDetail.
+
+```bash
+TOKEN=$(curl -s -X POST -u ana.paciente@hospital.com:paciente123 http://localhost:8081/auth/login | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8082/notificacoes/minhas
+```
+
 ## Resiliência
 
 O agendamento usa o Resilience4j para continuar funcionando mesmo com o RabbitMQ fora do ar.

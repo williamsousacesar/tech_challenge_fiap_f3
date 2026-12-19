@@ -54,6 +54,12 @@ management:
       exposure:
         include: health,info
 
+# Validação do JWT emitido pelo agendamento-service. Este serviço só tem a chave pública:
+# confere a assinatura, mas não consegue emitir tokens.
+jwt:
+  issuer: ${JWT_ISSUER:agendamento-service}
+  public-key: ${JWT_PUBLIC_KEY:classpath:keys/jwt-public.pem}
+
 # Eventos de consulta recebidos do agendamento-service.
 eventos:
   exchange: consultas.exchange
