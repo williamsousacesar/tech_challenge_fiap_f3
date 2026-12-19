@@ -6,6 +6,8 @@ import br.com.fiap.techchallenge.agendamento.dto.ProntuarioRequest;
 import br.com.fiap.techchallenge.agendamento.exception.ConflitoException;
 import br.com.fiap.techchallenge.agendamento.exception.RecursoNaoEncontradoException;
 import br.com.fiap.techchallenge.agendamento.exception.RegraNegocioException;
+import br.com.fiap.techchallenge.agendamento.messaging.ConsultaEvent;
+import br.com.fiap.techchallenge.agendamento.messaging.TipoEventoConsulta;
 import br.com.fiap.techchallenge.agendamento.model.Consulta;
 import br.com.fiap.techchallenge.agendamento.model.Perfil;
 import br.com.fiap.techchallenge.agendamento.model.StatusConsulta;
@@ -13,6 +15,7 @@ import br.com.fiap.techchallenge.agendamento.model.Usuario;
 import br.com.fiap.techchallenge.agendamento.repository.ConsultaRepository;
 import br.com.fiap.techchallenge.agendamento.repository.UsuarioRepository;
 import br.com.fiap.techchallenge.agendamento.security.UsuarioLogado;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,10 +36,13 @@ public class ConsultaService {
 
     private final ConsultaRepository consultaRepository;
     private final UsuarioRepository usuarioRepository;
+    private final ApplicationEventPublisher eventos;
 
-    public ConsultaService(ConsultaRepository consultaRepository, UsuarioRepository usuarioRepository) {
+    public ConsultaService(ConsultaRepository consultaRepository, UsuarioRepository usuarioRepository,
+                           ApplicationEventPublisher eventos) {
         this.consultaRepository = consultaRepository;
         this.usuarioRepository = usuarioRepository;
+        this.eventos = eventos;
     }
 
     @Transactional
@@ -46,7 +52,7 @@ public class ConsultaService {
         validarHorarioLivre(medico.getId(), request.dataHora(), null);
 
         Consulta consulta = new Consulta(paciente, medico, request.dataHora(), request.motivo());
-        return ConsultaResponse.de(consultaRepository.save(consulta));
+        return gravarEPublicar(consulta, TipoEventoConsulta.CRIADA);
     }
 
     @Transactional
@@ -62,7 +68,7 @@ public class ConsultaService {
         consulta.setMedico(medico);
         consulta.setDataHora(request.dataHora());
         consulta.setMotivo(request.motivo());
-        return ConsultaResponse.de(consultaRepository.saveAndFlush(consulta));
+        return gravarEPublicar(consulta, TipoEventoConsulta.ATUALIZADA);
     }
 
     @Transactional
@@ -71,7 +77,7 @@ public class ConsultaService {
         exigirAgendada(consulta, "Somente consultas agendadas podem ser canceladas.");
 
         consulta.setStatus(StatusConsulta.CANCELADA);
-        return ConsultaResponse.de(consultaRepository.saveAndFlush(consulta));
+        return gravarEPublicar(consulta, TipoEventoConsulta.CANCELADA);
     }
 
     @Transactional
@@ -82,7 +88,18 @@ public class ConsultaService {
         }
 
         consulta.setProntuario(request.prontuario());
-        return ConsultaResponse.de(consultaRepository.saveAndFlush(consulta));
+        return gravarEPublicar(consulta, TipoEventoConsulta.PRONTUARIO_ATUALIZADO);
+    }
+
+    /**
+     * Grava a consulta e registra o evento correspondente. O evento só é enviado ao RabbitMQ
+     * depois do commit (ver {@code ConsultaEventListener}); se a transação falhar, nada é publicado.
+     * O flush garante que a versão do evento já seja a nova versão gravada.
+     */
+    private ConsultaResponse gravarEPublicar(Consulta consulta, TipoEventoConsulta tipo) {
+        Consulta salva = consultaRepository.saveAndFlush(consulta);
+        eventos.publishEvent(ConsultaEvent.de(salva, tipo));
+        return ConsultaResponse.de(salva);
     }
 
     /** Médico e enfermeiro veem todas as consultas; o paciente, só as dele. */

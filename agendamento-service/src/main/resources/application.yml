@@ -16,6 +16,15 @@ spring:
     username: ${DB_USERNAME:hospital}
     password: ${DB_PASSWORD:hospital}
 
+  rabbitmq:
+    username: ${RABBITMQ_USER:hospital}
+    password: ${RABBITMQ_PASSWORD:hospital}
+    connection-timeout: 3s            # com o broker fora, falha rápido em vez de travar a requisição
+    publisher-confirm-type: correlated # o broker confirma (ack/nack) cada mensagem recebida
+    publisher-returns: true            # avisa quando a mensagem não tinha nenhuma fila de destino
+    template:
+      mandatory: true
+
   jpa:
     open-in-view: false          # evita consultas ao banco fora da camada de serviço
     hibernate:
@@ -43,6 +52,11 @@ jwt:
   private-key: ${JWT_PRIVATE_KEY:classpath:keys/jwt-private.pem}
   public-key: ${JWT_PUBLIC_KEY:classpath:keys/jwt-public.pem}
 
+# Eventos de consulta publicados no RabbitMQ.
+eventos:
+  exchange: consultas.exchange
+  confirmacao-timeout: 5s   # quanto esperar a confirmação do broker antes de considerar falha
+
 ---
 spring:
   config:
@@ -50,6 +64,9 @@ spring:
       on-profile: local
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/hospital_db}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
 
 ---
 spring:
@@ -58,3 +75,6 @@ spring:
       on-profile: docker
   datasource:
     url: ${DB_URL:jdbc:postgresql://postgres:5432/hospital_db}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+    port: ${RABBITMQ_PORT:5672}

@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -46,6 +47,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "Um ou mais campos estão inválidos.");
         problem.setTitle("Dados inválidos");
         problem.setProperty("erros", erros);
+        return ResponseEntity.badRequest().body(problem);
+    }
+
+    /** 400 quando o corpo não é um JSON válido ou tem um valor no formato errado (ex.: data inválida). */
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
+                                                                  HttpHeaders headers,
+                                                                  HttpStatusCode status,
+                                                                  WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "O corpo da requisição está mal formatado. Confira o JSON e o formato das datas (ex.: 2027-01-15T14:30:00).");
+        problem.setTitle("Requisição inválida");
         return ResponseEntity.badRequest().body(problem);
     }
 

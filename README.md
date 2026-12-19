@@ -126,3 +126,24 @@ openssl rsa -in jwt-private.pem -pubout -out jwt-public.pem
 ```
 
 Para usar chaves externas, defina as variáveis `JWT_PRIVATE_KEY` e `JWT_PUBLIC_KEY` (por exemplo, `file:/caminho/jwt-private.pem`).
+
+## Eventos de consulta (RabbitMQ)
+
+Toda mudança em uma consulta gera um evento `ConsultaEvent` (JSON) na exchange `consultas.exchange` (tipo topic, durável). O evento só é publicado **depois do commit** da transação, e o agendamento espera a confirmação do broker (publisher confirms).
+
+| Ação | Routing key | Observação |
+|---|---|---|
+| Criar consulta | `consulta.criada` | |
+| Alterar consulta | `consulta.atualizada` | |
+| Cancelar consulta | `consulta.cancelada` | |
+| Registrar prontuário | `consulta.prontuario.atualizado` | Único evento com o prontuário (dado clínico) |
+
+Campos do evento: `eventId`, `tipo`, `consultaId`, `versao`, `pacienteId`, `pacienteNome`, `pacienteEmail`, `medicoId`, `medicoNome`, `dataHora`, `status`, `prontuario` e `ocorridoEm`.
+
+### Como ver os eventos no painel do RabbitMQ
+
+1. Abra `http://localhost:15672` (usuário `hospital`, senha `hospital`).
+2. Em **Queues and Streams → Add a new queue**, crie a fila `teste.consultas`.
+3. Abra a fila e, em **Bindings**, ligue-a à exchange `consultas.exchange` com a routing key `consulta.#` (recebe todos os eventos).
+4. Crie uma consulta pela API (Postman ou Swagger).
+5. Na fila, em **Get messages → Get Message(s)**, veja o JSON do evento com o `eventId`.

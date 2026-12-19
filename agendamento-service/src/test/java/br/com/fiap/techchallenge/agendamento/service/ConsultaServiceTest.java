@@ -6,6 +6,8 @@ import br.com.fiap.techchallenge.agendamento.dto.ProntuarioRequest;
 import br.com.fiap.techchallenge.agendamento.exception.ConflitoException;
 import br.com.fiap.techchallenge.agendamento.exception.RecursoNaoEncontradoException;
 import br.com.fiap.techchallenge.agendamento.exception.RegraNegocioException;
+import br.com.fiap.techchallenge.agendamento.messaging.ConsultaEvent;
+import br.com.fiap.techchallenge.agendamento.messaging.TipoEventoConsulta;
 import br.com.fiap.techchallenge.agendamento.model.Consulta;
 import br.com.fiap.techchallenge.agendamento.model.Perfil;
 import br.com.fiap.techchallenge.agendamento.model.StatusConsulta;
@@ -17,9 +19,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -32,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -48,6 +53,9 @@ class ConsultaServiceTest {
 
     @Mock
     private UsuarioRepository usuarioRepository;
+
+    @Mock
+    private ApplicationEventPublisher eventos;
 
     @InjectMocks
     private ConsultaService service;
@@ -115,7 +123,43 @@ class ConsultaServiceTest {
 
         assertThatThrownBy(() -> service.criar(new ConsultaRequest(3L, 1L, DATA_FUTURA, null)))
                 .isInstanceOf(ConflitoException.class);
-        verify(consultaRepository, never()).save(any());
+        verify(consultaRepository, never()).saveAndFlush(any());
+        verify(eventos, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    @DisplayName("Criar, alterar, cancelar e registrar prontuário registram o evento de cada tipo")
+    void registraEventoDeCadaTipo() {
+        Consulta consulta = consulta(10L, ana, StatusConsulta.AGENDADA);
+        when(consultaRepository.findWithPessoasById(10L)).thenReturn(Optional.of(consulta));
+
+        service.criar(new ConsultaRequest(3L, 1L, DATA_FUTURA, "Rotina"));
+        service.atualizar(10L, new ConsultaRequest(3L, 1L, DATA_FUTURA, "Retorno"));
+        service.registrarProntuario(10L, new ProntuarioRequest("Pressão normal."));
+        service.cancelar(10L);
+
+        ArgumentCaptor<ConsultaEvent> captor = ArgumentCaptor.forClass(ConsultaEvent.class);
+        verify(eventos, times(4)).publishEvent(captor.capture());
+        assertThat(captor.getAllValues()).extracting(ConsultaEvent::tipo).containsExactly(
+                TipoEventoConsulta.CRIADA, TipoEventoConsulta.ATUALIZADA,
+                TipoEventoConsulta.PRONTUARIO_ATUALIZADO, TipoEventoConsulta.CANCELADA);
+    }
+
+    @Test
+    @DisplayName("Só o evento de prontuário leva o prontuário (os demais não têm dado clínico)")
+    void prontuarioSoNoEventoDedicado() {
+        Consulta consulta = consulta(10L, ana, StatusConsulta.AGENDADA);
+        consulta.setProntuario("Diagnóstico sigiloso");
+        when(consultaRepository.findWithPessoasById(10L)).thenReturn(Optional.of(consulta));
+
+        service.registrarProntuario(10L, new ProntuarioRequest("Diagnóstico sigiloso"));
+        service.cancelar(10L);
+
+        ArgumentCaptor<ConsultaEvent> captor = ArgumentCaptor.forClass(ConsultaEvent.class);
+        verify(eventos, times(2)).publishEvent(captor.capture());
+        assertThat(captor.getAllValues().get(0).prontuario()).isEqualTo("Diagnóstico sigiloso");
+        assertThat(captor.getAllValues().get(1).prontuario()).isNull();
+        assertThat(captor.getAllValues().get(1).pacienteEmail()).isEqualTo(ana.getEmail());
     }
 
     @Test
