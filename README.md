@@ -70,7 +70,13 @@ tech_challenge_fiap_f3/
    ./mvnw spring-boot:run -pl agendamento-service      # Windows: .\mvnw.cmd spring-boot:run -pl agendamento-service
    ```
 
-3. Confira a saúde do serviço em `http://localhost:8081/actuator/health` (deve responder `{"status":"UP"}`).
+3. Em outro terminal, rode o serviço de notificações (porta 8082):
+
+   ```bash
+   ./mvnw spring-boot:run -pl notificacao-service      # Windows: .\mvnw.cmd spring-boot:run -pl notificacao-service
+   ```
+
+4. Confira a saúde dos serviços em `http://localhost:8081/actuator/health` e `http://localhost:8082/actuator/health` (devem responder `{"status":"UP"}`).
 
 Na primeira execução, o Flyway cria as tabelas e os usuários iniciais no banco `hospital_db`.
 
@@ -147,6 +153,30 @@ Campos do evento: `eventId`, `tipo`, `consultaId`, `versao`, `pacienteId`, `paci
 3. Abra a fila e, em **Bindings**, ligue-a à exchange `consultas.exchange` com a routing key `consulta.#` (recebe todos os eventos).
 4. Crie uma consulta pela API (Postman ou Swagger).
 5. Na fila, em **Get messages → Get Message(s)**, veja o JSON do evento com o `eventId`.
+
+## Notificações (notificacao-service)
+
+O serviço de notificações consome a fila `notificacao.consulta.queue`, grava cada aviso na tabela `notificacao` e envia um e-mail ao paciente.
+
+| Evento | Routing key | E-mail enviado |
+|---|---|---|
+| Consulta criada | `consulta.criada` | "Consulta agendada" |
+| Consulta alterada | `consulta.atualizada` | "Consulta alterada" (com o novo horário) |
+| Consulta cancelada | `consulta.cancelada` | "Consulta cancelada" |
+
+A fila **não** é ligada a `consulta.prontuario.atualizado`: o serviço de notificações nunca recebe dado clínico (LGPD).
+
+Garantias do consumer:
+
+- **Idempotência:** o `eventId` é único na tabela `notificacao`. Se a mesma mensagem chegar duas vezes, a segunda é confirmada e ignorada, sem novo e-mail.
+- **Retry com backoff:** se o banco ou o SMTP falharem, o consumer tenta de novo até 3 vezes (espera de 1 s e depois 2 s).
+- **DLQ:** depois das 3 tentativas, ou na hora quando a mensagem é inválida (JSON quebrado ou sem dados obrigatórios), ela vai para `notificacao.consulta.queue.dlq`, onde fica guardada para análise.
+
+### Como validar
+
+1. **E-mail:** com os dois serviços rodando, crie uma consulta (Postman ou Swagger) e abra o MailHog em `http://localhost:8025`. O e-mail "Consulta agendada" aparece para o paciente.
+2. **Idempotência:** no painel do RabbitMQ (`http://localhost:15672`), abra a exchange `consultas.exchange` e, em **Publish message**, publique duas vezes o mesmo JSON de evento (mesmo `eventId`) com a routing key `consulta.cancelada` e a propriedade `content_type = application/json`. Só um registro é criado em `notificacao` e só um e-mail chega ao MailHog.
+3. **DLQ:** publique na mesma exchange, com a routing key `consulta.criada`, um texto que não seja JSON (por exemplo `{isto nao e json`). Em **Queues → notificacao.consulta.queue.dlq → Get messages** a mensagem aparece, com o motivo `rejected` no cabeçalho `x-death`.
 
 ## Resiliência
 
