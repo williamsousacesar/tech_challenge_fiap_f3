@@ -4,18 +4,20 @@ import br.com.fiap.techchallenge.notificacao.messaging.ConsultaEvent;
 import br.com.fiap.techchallenge.notificacao.messaging.TipoEventoConsulta;
 import br.com.fiap.techchallenge.notificacao.model.Notificacao;
 import br.com.fiap.techchallenge.notificacao.repository.NotificacaoRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mail.MailSendException;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -39,8 +41,17 @@ class NotificacaoServiceTest {
     @Mock
     private EmailSender emailSender;
 
-    @InjectMocks
+    @Mock
+    private LembreteService lembreteService;
+
+    private static final Instant AGORA = Instant.parse("2027-03-01T12:00:00Z");
+
     private NotificacaoService service;
+
+    @BeforeEach
+    void criarServico() {
+        service = new NotificacaoService(repository, emailSender, lembreteService, Clock.fixed(AGORA, ZoneOffset.UTC));
+    }
 
     @ParameterizedTest(name = "{0} -> \"{1}\"")
     @CsvSource({
@@ -58,12 +69,15 @@ class NotificacaoServiceTest {
         ArgumentCaptor<Notificacao> gravada = ArgumentCaptor.forClass(Notificacao.class);
         verify(repository).saveAndFlush(gravada.capture());
         assertThat(gravada.getValue().getEventId()).isEqualTo(evento.eventId());
+        assertThat(gravada.getValue().getTipo().name()).isEqualTo(tipo.name());
+        assertThat(gravada.getValue().getEnviadaEm()).isEqualTo(AGORA);
         assertThat(gravada.getValue().getAssunto()).isEqualTo(assunto);
         assertThat(gravada.getValue().getMensagem())
                 .startsWith("Olá, Ana Paciente!")
                 .contains("Dr. Carlos Médico")
                 .contains(trecho);
         verify(emailSender).enviar(eq("ana@teste.com"), eq(assunto), eq(gravada.getValue().getMensagem()));
+        verify(lembreteService).registrarEvento(evento); // programa, reprograma ou cancela o lembrete
     }
 
     @Test
@@ -75,7 +89,7 @@ class NotificacaoServiceTest {
         assertThat(service.processar(evento)).isFalse();
 
         verify(repository, never()).saveAndFlush(any());
-        verifyNoInteractions(emailSender);
+        verifyNoInteractions(emailSender, lembreteService);
     }
 
     @Test

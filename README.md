@@ -178,6 +178,35 @@ Garantias do consumer:
 2. **Idempotência:** no painel do RabbitMQ (`http://localhost:15672`), abra a exchange `consultas.exchange` e, em **Publish message**, publique duas vezes o mesmo JSON de evento (mesmo `eventId`) com a routing key `consulta.cancelada` e a propriedade `content_type = application/json`. Só um registro é criado em `notificacao` e só um e-mail chega ao MailHog.
 3. **DLQ:** publique na mesma exchange, com a routing key `consulta.criada`, um texto que não seja JSON (por exemplo `{isto nao e json`). Em **Queues → notificacao.consulta.queue.dlq → Get messages** a mensagem aparece, com o motivo `rejected` no cabeçalho `x-death`.
 
+### Lembrete automático (24 h antes)
+
+Além do aviso imediato, o paciente recebe um e-mail "Lembrete de consulta" 24 h antes do horário.
+
+- Cada consulta tem um registro na tabela `lembrete`. A criação o programa (`PENDENTE`), a edição com novo horário o reprograma (volta a `PENDENTE`, mesmo que o lembrete do horário antigo já tenha saído) e o cancelamento o invalida (`CANCELADO`).
+- O job `LembreteScheduler` roda conforme o cron e envia os lembretes pendentes das consultas das próximas 24 h. Depois de enviado, o lembrete fica `ENVIADO` e não se repete.
+- Eventos que chegam fora de ordem são descartados pela `versao` da consulta.
+- O lembrete também é gravado em `notificacao`, com o tipo `LEMBRETE`.
+
+| Variável | Padrão | Uso |
+|---|---|---|
+| `LEMBRETES_CRON` | `0 */5 * * * *` (a cada 5 min) | Frequência do job (cron do Spring, com segundos) |
+| `LEMBRETES_ANTECEDENCIA` | `24h` | Antecedência do lembrete |
+| `LEMBRETES_ZONA` | `America/Sao_Paulo` | Fuso do hospital, usado para calcular a janela |
+
+**Como validar com um cron curto:**
+
+```bash
+# Linux / macOS / Git Bash
+LEMBRETES_CRON="*/30 * * * * *" ./mvnw spring-boot:run -pl notificacao-service
+# Windows (PowerShell)
+$env:LEMBRETES_CRON="*/30 * * * * *"; .\mvnw.cmd spring-boot:run -pl notificacao-service
+```
+
+1. Crie uma consulta para daqui a 2 horas.
+2. Em até 30 s, o e-mail "Lembrete de consulta" chega ao MailHog (`http://localhost:8025`).
+3. Espere mais 30 s: nenhum novo lembrete é enviado para essa consulta.
+4. Crie outra consulta para daqui a 3 horas e cancele-a: o lembrete fica `CANCELADO` e não é enviado.
+
 ## Resiliência
 
 O agendamento usa o Resilience4j para continuar funcionando mesmo com o RabbitMQ fora do ar.

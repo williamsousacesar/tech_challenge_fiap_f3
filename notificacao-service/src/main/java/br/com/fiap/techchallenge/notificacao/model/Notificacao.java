@@ -1,6 +1,5 @@
 package br.com.fiap.techchallenge.notificacao.model;
 
-import br.com.fiap.techchallenge.notificacao.messaging.TipoEventoConsulta;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -14,7 +13,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-/** Notificação enviada ao paciente por causa de um evento de consulta. */
+/** Notificação enviada ao paciente: aviso imediato de um evento de consulta ou lembrete automático. */
 @Entity
 @Table(name = "notificacao")
 public class Notificacao {
@@ -29,7 +28,7 @@ public class Notificacao {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40, updatable = false)
-    private TipoEventoConsulta tipo;
+    private TipoNotificacao tipo;
 
     @Column(name = "consulta_id", nullable = false, updatable = false)
     private Long consultaId;
@@ -56,8 +55,9 @@ public class Notificacao {
         // exigido pelo JPA
     }
 
-    public Notificacao(UUID eventId, TipoEventoConsulta tipo, Long consultaId, Long pacienteId,
-                       String destinatario, String assunto, String mensagem, LocalDateTime dataHoraConsulta) {
+    public Notificacao(UUID eventId, TipoNotificacao tipo, Long consultaId, Long pacienteId,
+                       String destinatario, String assunto, String mensagem, LocalDateTime dataHoraConsulta,
+                       Instant enviadaEm) {
         this.eventId = eventId;
         this.tipo = tipo;
         this.consultaId = consultaId;
@@ -66,7 +66,7 @@ public class Notificacao {
         this.assunto = assunto;
         this.mensagem = mensagem;
         this.dataHoraConsulta = dataHoraConsulta;
-        this.enviadaEm = Instant.now();
+        this.enviadaEm = enviadaEm;
     }
 
     public Long getId() {
@@ -77,7 +77,7 @@ public class Notificacao {
         return eventId;
     }
 
-    public TipoEventoConsulta getTipo() {
+    public TipoNotificacao getTipo() {
         return tipo;
     }
 
