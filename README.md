@@ -74,6 +74,10 @@ tech_challenge_fiap_f3/
 
 Na primeira execução, o Flyway cria as tabelas e os usuários iniciais no banco `hospital_db`.
 
+A documentação interativa da API (Swagger UI) fica em `http://localhost:8081/swagger-ui.html`. Para testar por lá, faça o login, copie o `accessToken` e cole em **Authorize → bearerAuth**.
+
+A collection do Postman está em `postman/agendamento.postman_collection.json`. Importe no Postman e rode em ordem (ou pelo Collection Runner): os logins salvam os tokens e a criação de consulta salva o id usado nas requisições seguintes.
+
 ## Usuários de seed
 
 Usuários criados automaticamente para desenvolvimento e testes. O login é o e-mail. As senhas ficam no banco apenas como hash BCrypt.

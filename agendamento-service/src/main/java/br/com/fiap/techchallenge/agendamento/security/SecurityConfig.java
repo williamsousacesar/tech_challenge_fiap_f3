@@ -53,7 +53,10 @@ public class SecurityConfig {
 
     private static final String[] ROTAS_PUBLICAS = {
             "/actuator/health/**",
-            "/actuator/info"
+            "/actuator/info",
+            "/swagger-ui.html",
+            "/swagger-ui/**",
+            "/v3/api-docs/**"
     };
 
     /** Cadeia 1: somente o login, com HTTP Basic. */
