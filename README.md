@@ -76,7 +76,13 @@ tech_challenge_fiap_f3/
    ./mvnw spring-boot:run -pl notificacao-service      # Windows: .\mvnw.cmd spring-boot:run -pl notificacao-service
    ```
 
-4. Confira a saúde dos serviços em `http://localhost:8081/actuator/health` e `http://localhost:8082/actuator/health` (devem responder `{"status":"UP"}`).
+4. Em outro terminal, rode o serviço de histórico (porta 8083):
+
+   ```bash
+   ./mvnw spring-boot:run -pl historico-service      # Windows: .\mvnw.cmd spring-boot:run -pl historico-service
+   ```
+
+5. Confira a saúde dos serviços em `http://localhost:8081/actuator/health`, `http://localhost:8082/actuator/health` e `http://localhost:8083/actuator/health` (devem responder `{"status":"UP"}`).
 
 Na primeira execução, o Flyway cria as tabelas e os usuários iniciais no banco `hospital_db`.
 
@@ -219,6 +225,30 @@ $env:LEMBRETES_CRON="*/30 * * * * *"; .\mvnw.cmd spring-boot:run -pl notificacao
 TOKEN=$(curl -s -X POST -u ana.paciente@hospital.com:paciente123 http://localhost:8081/auth/login | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8082/notificacoes/minhas
 ```
+
+## Histórico (historico-service)
+
+O serviço de histórico mantém uma **base de leitura** própria, a tabela `consulta_historico`, montada só a partir dos eventos. Ele nunca lê as tabelas do agendamento.
+
+- **Fila:** `historico.consulta.queue`, ligada a `consulta.#`. Recebe todos os eventos, inclusive `consulta.prontuario.atualizado`, que só o histórico usa. Tem a DLQ `historico.consulta.queue.dlq`.
+- **Upsert por `consultaId`:** o primeiro evento de uma consulta cria a linha e os seguintes a atualizam.
+- **Regra de ordem:** o agendamento incrementa a `versao` da consulta a cada mudança. Um evento só é aplicado se a versão dele for maior que a salva. Assim, um evento atrasado não sobrescreve o estado atual, e um evento repetido não muda nada (idempotência).
+- **Prontuário:** só é atualizado pelo evento `PRONTUARIO_ATUALIZADO`, com controle de versão próprio (`prontuario_versao`). Uma edição posterior, que não traz prontuário, não o apaga.
+- **Retry e DLQ:** iguais aos da notificação: 3 tentativas com backoff para falhas passageiras, e mensagens inválidas vão direto para a DLQ.
+
+### Como validar
+
+1. Com o agendamento e o histórico rodando, crie uma consulta e confira:
+
+   ```bash
+   docker exec hospital-postgres psql -U hospital -d hospital_db \
+     -c "select consulta_id, paciente_nome, data_hora, status, versao, prontuario from consulta_historico order by consulta_id desc limit 5"
+   ```
+
+   A consulta aparece com `versao = 0`.
+2. Altere o horário (`PUT /consultas/{id}`): a linha passa a ter o novo horário e `versao = 1`.
+3. Registre o prontuário (`PATCH /consultas/{id}/prontuario`): a coluna `prontuario` é preenchida e `versao = 2`.
+4. **Evento atrasado:** no painel do RabbitMQ (`http://localhost:15672`), publique na exchange `consultas.exchange`, com a routing key `consulta.criada` e `content_type = application/json`, um evento dessa consulta com `"versao": 0` e o horário antigo. A linha não muda e o log do histórico mostra "é antigo ou repetido; histórico mantido na versão 2".
 
 ## Resiliência
 

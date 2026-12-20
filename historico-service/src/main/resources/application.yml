@@ -1,0 +1,78 @@
+# Configuração comum a todos os perfis.
+# Perfis:
+#   local  (padrão) -> roda na máquina, com a infraestrutura do docker compose em localhost
+#   docker          -> roda dentro do compose, falando com os containers pelo nome (Etapa 11)
+
+server:
+  port: ${SERVER_PORT:8083}
+
+spring:
+  application:
+    name: historico-service
+  profiles:
+    default: local
+
+  datasource:
+    username: ${DB_USERNAME:hospital}
+    password: ${DB_PASSWORD:hospital}
+
+  rabbitmq:
+    username: ${RABBITMQ_USER:hospital}
+    password: ${RABBITMQ_PASSWORD:hospital}
+    listener:
+      simple:
+        default-requeue-rejected: false # mensagem rejeitada não volta para a fila: vai para a DLQ
+        retry:
+          enabled: true          # tenta de novo dentro do próprio consumer antes de desistir
+          max-attempts: 3        # 1 tentativa + 2 novas tentativas
+          initial-interval: 1s   # backoff: espera 1 s, depois 2 s...
+          multiplier: 2
+          max-interval: 10s
+
+  jpa:
+    open-in-view: false          # evita consultas ao banco fora da camada de serviço
+    hibernate:
+      ddl-auto: validate         # quem cria e altera as tabelas é o Flyway; o Hibernate só confere
+
+  flyway:
+    # Banco único hospital_db: cada serviço tem a própria tabela de controle de migrations.
+    table: flyway_historico
+    # O schema já tem as tabelas dos outros serviços; a baseline (versão 0) permite migrar mesmo assim.
+    baseline-on-migrate: true
+    baseline-version: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+# Eventos de consulta recebidos do agendamento-service.
+eventos:
+  exchange: consultas.exchange
+  fila: historico.consulta.queue
+  dlq: historico.consulta.queue.dlq
+  # O histórico recebe todos os eventos, inclusive consulta.prontuario.atualizado.
+  routing-key: consulta.#
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/hospital_db}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: docker
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://postgres:5432/hospital_db}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+    port: ${RABBITMQ_PORT:5672}
